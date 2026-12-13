@@ -134,7 +134,7 @@ erDiagram
 
     BUSINESSES {
         int id PK
-        int user_id FK_UK
+        int user_id FK "UNIQUE"
         varchar name
         varchar phone
         text address
@@ -398,6 +398,42 @@ https://paynudge.example.com/invoice/{public_token}
 10. Backend verifies the payment signature or processes the verified webhook.
 11. Payment record is updated.
 12. Invoice status changes to `paid`.
+
+
+```mermaid
+sequenceDiagram
+    actor Owner as Business Owner
+    actor Customer
+    participant FE as React Frontend
+    participant API as FastAPI Backend
+    participant DB as PostgreSQL
+    participant RP as Razorpay
+
+    Owner->>FE: Create & send invoice
+    FE->>API: POST /api/invoices/{id}/send
+    API->>DB: Save invoice & generate public_token
+    API-->>Owner: Public link (/invoice/{public_token})
+
+    Customer->>FE: Open public invoice link
+    FE->>API: GET /api/public/invoices/{token}
+    API->>DB: Fetch safe invoice details
+    API-->>FE: Return invoice data
+
+    Customer->>FE: Click "Pay Now"
+    FE->>API: POST /api/public/invoices/{token}/create-order
+    API->>RP: Create order (amount in paise)
+    RP-->>API: Return razorpay_order_id
+    API->>DB: Create pending payment record
+    API-->>FE: Return order details
+
+    Customer->>RP: Complete payment in Checkout
+    RP-->>FE: Payment success callback
+    FE->>API: POST /api/public/invoices/{token}/verify-payment
+    RP--)API: POST /api/payments/webhook (server-to-server)
+    API->>API: Verify signature & check idempotency
+    API->>DB: Mark payment paid & invoice "paid"
+    API-->>FE: Payment confirmed
+```
 
 Public invoice endpoints will expose only the information required for invoice viewing and payment. Business owner credentials and internal records will never be exposed.
 
